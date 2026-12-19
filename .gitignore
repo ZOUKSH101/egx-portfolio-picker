@@ -1,0 +1,10 @@
+*.exe
+*.o
+*.plt
+*.dat
+*.layout
+*.depend
+bin/
+obj/
+output/
+.vscode/

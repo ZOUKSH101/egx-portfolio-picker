@@ -12,6 +12,7 @@ Rule: at most one share per company.
 | `stocks.txt` | 206 EGX stocks. Each line: name, price, ticker, mean - s, mean + s, mean daily change (all in %) |
 | `stress.cpp` | Separate speed test, runs until knapsack needs too much memory |
 | `world.txt` | 47,252 stocks from 68 markets, for `stress.cpp` only. Don't use it for real picks |
+| `data/egx-daily-changes.xlsx` | Two years of daily EGX prices. The numbers in `stocks.txt` come from here |
 | `sciplot/` | Graph library (MIT licence). Keep it next to the `.cpp` files |
 
 ## Setup

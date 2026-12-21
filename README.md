@@ -38,6 +38,6 @@ In `main.cpp`, look for `// your code here`:
 - [ ] `knapsack`
 - [ ] Copy all three into `stress.cpp`
 
-Until they're done, options 3, 4 and 5 show empty portfolios and 11 means nothing.
+Until they're done, options 2, 3 and 5 show empty portfolios and 6 means nothing.
 
 To check them, use a 300 EGP budget: greedy should pick 14 stocks for 1.326 EGP a day, knapsack 5 stocks for 1.405.

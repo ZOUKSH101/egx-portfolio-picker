@@ -1,5 +1,6 @@
 #include <iostream>
 #include <vector>
+#include <algorithm> // shuffle, for the random portfolio
 #include <random>   // random number generator
 #include <chrono>   // timing the algorithms
 #include <iomanip>  //  lining up the table columns
@@ -63,14 +64,6 @@ void displayAllAssets(const vector<Stock>& stocks) {
 //  UTILITIES
 // ===============================================================
 
-// Loops through a string character by character, casting them to lowercase using the standard tolower()
-string toLower(const string& s) {
-    string result = s;
-    for (char& c : result)
-        c = tolower(c);
-    return result;
-}
-
 void loadStocks(const string& filename, vector<Stock>& stocks) {
 
     ifstream file(filename); // Open input file stream
@@ -85,36 +78,6 @@ void loadStocks(const string& filename, vector<Stock>& stocks) {
     // The '>>' operator automatically splits the line by spaces and assigns to variables
     while (file >> name >> pp >> code >> lo >> hi >> ch)
         stocks.push_back({name, pp, code, lo, hi, ch});
-}
-
-void saveAllAssets(const vector<Stock>& stocks) {
-
-    ofstream stockFile("stocks.txt");
-
-    if (!stockFile) { cerr << "Cannot open stocks.txt" << endl; return; }
-
-    for (const Stock& stock : stocks) {
-        stockFile << stock.name           << " "
-                  << stock.purchase_price << " "
-                  << stock.market_code    << " "
-                  << stock.lower_limit    << " "
-                  << stock.upper_limit    << " "
-                  << stock.change_percent << " " << endl;
-    }
-    cout << endl;
-    cout << "=== Save Complete ===" << endl;
-}
-
-// Looks for a stock by its ticker
-const Stock* findAsset(const vector<Stock>& stocks, string ticker) {
-    for (size_t i = 0; i < stocks.size(); i++) {
-        if (toLower(stocks[i].market_code) == toLower(ticker)) {
-            cout << "Asset found: " << ticker << endl;
-            return &stocks[i];
-        }
-    }
-    cout << "Asset not found: " << ticker << endl;
-    return nullptr;
 }
 
 // ===============================================================
@@ -146,34 +109,6 @@ void expectedreturn(const Stock& stock, int days, float returns[]) {
 // ===============================================================
 //  PLOT (Uses sciplot library)
 // ===============================================================
-
-// Renders a 2D line graph tracking the projected value of a single asset
-void plotProjection(const Stock& a, int days) {
-
-    float* returns = new float[days + 1];
-    simulatedreturn(a, days + 1, returns); // Get the data points
-
-    // Create the X and Y vectors for the graph
-    Vec x = linspace(0, days, days + 1); // Generates evenly spaced values from 0 to 'days'
-    Vec y(days + 1);
-
-    for (int i = 0; i <= days; i++)
-        y[i] = returns[i]; // fill Y vector with our simulated prices
-
-    delete[] returns; // Clean up the dynamically allocated array
-
-    Plot2D plot;
-    plot.xlabel("Day");
-    plot.ylabel("Value (EGP)");
-    plot.grid().show();
-    plot.drawCurve(x, y).label(a.market_code); // Draw the actual line
-
-    // Create a Canvas to hold the figure, set its size, and display it in a popup window
-    Figure fig    = {{plot}};
-    Canvas canvas = {{fig}};
-    canvas.size(1000, 500);
-    canvas.show();
-}
 
 // Renders one line per stock on the same graph, either random runs or expected values (EV)
 void plotPortfolio(const vector<Stock>& stocks, int days, bool ev) {
@@ -217,25 +152,44 @@ void plotPortfolio(const vector<Stock>& stocks, int days, bool ev) {
     canvas.show();
 }
 
-// Renders the expected value (EV) line of a single asset
-void plotExpected(const Stock& a, int days) {
-
-    float* returns = new float[days + 1];
-    expectedreturn(a, days + 1, returns);
-
-    Vec x = linspace(0, days, days); // days + 1 points, from 0 to 'days'
-    Vec y(days + 1);
-
-    for (int i = 0; i <= days; i++)
-        y[i] = returns[i];
-
-    delete[] returns;
+// Monte Carlo on the whole portfolio: each gray line is the total value of all the picked stocks
+void plotPortfolioMonteCarlo(const vector<Stock>& picked, int days, int runs) {
 
     Plot2D plot;
     plot.xlabel("Day");
-    plot.ylabel("Value (EGP)");
+    plot.ylabel("Portfolio value (EGP)");
+    plot.xrange(0.0, (double)days);
     plot.grid().show();
-    plot.drawCurve(x, y).label(a.market_code + " EV");
+    plot.legend().atOutsideRightTop();
+
+    Vec    x       = linspace(0, days, days);
+    Vec    total(days + 1);
+    float* returns = new float[days + 1];
+
+    // Each run simulates every stock, then adds them all up
+    for (int i = 0; i < runs; i++) {
+        total = 0.0;
+
+        for (const Stock& stock : picked) {
+            simulatedreturn(stock, days + 1, returns);
+            for (int j = 0; j <= days; j++)
+                total[j] += returns[j];
+        }
+
+        plot.drawCurve(x, total).labelNone().lineColor("gray").lineWidth(1);
+    }
+
+    // Drawn last so it sits on top of the runs
+    total = 0.0;
+    for (const Stock& stock : picked) {
+        expectedreturn(stock, days + 1, returns);
+        for (int j = 0; j <= days; j++)
+            total[j] += returns[j];
+    }
+
+    plot.drawCurve(x, total).label("Portfolio EV").lineColor("red").lineWidth(3);
+
+    delete[] returns;
 
     Figure fig    = {{plot}};
     Canvas canvas = {{fig}};
@@ -243,42 +197,121 @@ void plotExpected(const Stock& a, int days) {
     canvas.show();
 }
 
-// Monte Carlo: draws many random runs of one asset in gray, with the EV line on top in red
-void plotMonteCarlo(const Stock& a, int days, int runs) {
-
-    Plot2D plot;
-    plot.xlabel("Day");
-    plot.ylabel("Value (EGP)");
-    plot.xrange(0.0, (double)days);
-    plot.grid().show();
-    plot.legend().atOutsideRightTop();
-
-    Vec    x       = linspace(0, days, days);
-    Vec    y(days + 1);
-    float* returns = new float[days + 1];
-
-    // Each run is one possible future for the stock
-    for (int i = 0; i < runs; i++) {
-        simulatedreturn(a, days + 1, returns);
+// Adds up one run of every picked stock into total (ev = true uses the mean, no randomness)
+void portfolioRun(const vector<Stock>& picked, int days, bool ev, float returns[], Vec& total) {
+    total = 0.0;
+    for (const Stock& stock : picked) {
+        if (ev)
+            expectedreturn(stock, days + 1, returns);
+        else
+            simulatedreturn(stock, days + 1, returns);
 
         for (int j = 0; j <= days; j++)
-            y[j] = returns[j];
+            total[j] += returns[j];
+    }
+}
 
-        plot.drawCurve(x, y).labelNone().lineColor("gray").lineWidth(1);
+// Draws one portfolio on its own graph: 'runs' random futures in a light colour, then the EV line on top
+// Saves each run's profit, and tracks the lowest and highest value so both graphs can share one scale
+void drawPortfolioRuns(Plot2D& plot, const vector<Stock>& picked, string name, int days, int runs, bool showEV,
+                       string runColor, string evColor, vector<double>& profits, double& low, double& high) {
+
+    Vec    x = linspace(0, days, days);
+    Vec    total(days + 1);
+    float* returns = new float[days + 1];
+
+    for (int i = 0; i < runs; i++) {
+        portfolioRun(picked, days, false, returns, total);
+
+        if (runs == 1) // a single run gets a name in the legend
+            plot.drawCurve(x, total).label(name + " run").lineColor(evColor).lineWidth(2);
+        else
+            plot.drawCurve(x, total).labelNone().lineColor(runColor).lineWidth(1);
+
+        // Profit = value on the last day minus what was paid on day 0
+        profits.push_back(total[days] - total[0]);
+        low  = min(low,  total.min());
+        high = max(high, total.max());
     }
 
     // Drawn last so it sits on top of the runs
-    expectedreturn(a, days + 1, returns);
-    for (int j = 0; j <= days; j++)
-        y[j] = returns[j];
-
-    plot.drawCurve(x, y).label(a.market_code + " EV").lineColor("red").lineWidth(3);
+    if (showEV) {
+        portfolioRun(picked, days, true, returns, total);
+        plot.drawCurve(x, total).label(name + " EV").lineColor(evColor).lineWidth(3);
+        low  = min(low,  total.min());
+        high = max(high, total.max());
+    }
 
     delete[] returns;
+}
 
-    Figure fig    = {{plot}};
+// Greedy and knapsack side by side, each on its own graph with the same scale
+// Both start near the same value (the budget), so on one graph the lines sit on top of each other
+// runs = 1 is one random future, showEV only is the expected value, runs > 1 with EV is Monte Carlo
+// Monte Carlo also prints the average profit and how often each portfolio came out ahead,
+// with the random portfolio as the baseline to beat
+void plotCompare(const vector<Stock>& greedyPicks, const vector<Stock>& knapsackPicks,
+                 const vector<Stock>& randomPicks, int days, int runs, bool showEV) {
+
+    Plot2D greedyPlot, knapsackPlot;
+    vector<double> greedyProfits, knapsackProfits;
+    double low = 1e30, high = -1e30; // shared scale, so a bigger line really is bigger
+
+    drawPortfolioRuns(greedyPlot,   greedyPicks,   "Greedy",   days, runs, showEV, "light-green", "dark-green", greedyProfits,   low, high);
+    drawPortfolioRuns(knapsackPlot, knapsackPicks, "Knapsack", days, runs, showEV, "light-pink",  "red",        knapsackProfits, low, high);
+
+    Plot2D* plots[] = { &greedyPlot, &knapsackPlot };
+    for (Plot2D* plot : plots) {
+        plot->xlabel("Day");
+        plot->ylabel("Portfolio value (EGP)");
+        plot->xrange(0.0, (double)days);
+        plot->yrange(low, high);
+        plot->grid().show();
+        plot->legend().atTopLeft();
+    }
+
+    if (runs > 1) {
+        // Random portfolio isn't drawn, it's only the baseline for the numbers
+        vector<double> randomProfits;
+        Vec    total(days + 1);
+        float* returns = new float[days + 1];
+        for (int i = 0; i < runs; i++) {
+            portfolioRun(randomPicks, days, false, returns, total);
+            randomProfits.push_back(total[days] - total[0]);
+        }
+        delete[] returns;
+
+        double greedySum = 0, knapsackSum = 0, randomSum = 0;
+        int    knapsackBeatsGreedy = 0, knapsackBeatsRandom = 0, greedyBeatsRandom = 0;
+
+        for (int i = 0; i < runs; i++) {
+            greedySum   += greedyProfits[i];
+            knapsackSum += knapsackProfits[i];
+            randomSum   += randomProfits[i];
+
+            if (knapsackProfits[i] > greedyProfits[i]) knapsackBeatsGreedy++;
+            if (knapsackProfits[i] > randomProfits[i]) knapsackBeatsRandom++;
+            if (greedyProfits[i]   > randomProfits[i]) greedyBeatsRandom++;
+        }
+
+        cout << endl << "=== Monte Carlo (" << runs << " runs, " << days << " days) ===" << endl;
+        cout << fixed << setprecision(3);
+        cout << "Average greedy profit   : " << greedySum   / runs << " EGP" << endl;
+        cout << "Average knapsack profit : " << knapsackSum / runs << " EGP" << endl;
+        cout << "Average random profit   : " << randomSum   / runs << " EGP" << endl << endl;
+        cout << "Knapsack beat greedy in " << knapsackBeatsGreedy << " of " << runs << " runs ("
+             << 100.0 * knapsackBeatsGreedy / runs << "%)" << endl;
+        cout << "Knapsack beat random in " << knapsackBeatsRandom << " of " << runs << " runs ("
+             << 100.0 * knapsackBeatsRandom / runs << "%)" << endl;
+        cout << "Greedy beat random in   " << greedyBeatsRandom   << " of " << runs << " runs ("
+             << 100.0 * greedyBeatsRandom / runs << "%)" << endl;
+        cout << defaultfloat << setprecision(6); // back to normal printing
+    }
+
+    Figure fig    = {{greedyPlot, knapsackPlot}}; // one row, two graphs
     Canvas canvas = {{fig}};
-    canvas.size(1000, 500);
+    canvas.title("Greedy vs Knapsack");
+    canvas.size(1400, 500);
     canvas.show();
 }
 
@@ -286,6 +319,8 @@ void plotMonteCarlo(const Stock& a, int days, int runs) {
 //  ALGORITHMS
 //  Rule: max one share per company, so each stock is either taken or not (0/1)
 //  Cost = purchase_price      Profit = purchase_price * change_percent / 100
+//  main() asks for the budget once, runs greedy and knapsack straight away, times both
+//  and keeps the two portfolios, so every menu option reuses them
 // ===============================================================
 
 // TODO 1: sortByChange(stocks)
@@ -333,6 +368,27 @@ vector<Stock> knapsack(const vector<Stock>& stocks, float budget) {
     return picked;
 }
 
+// Random portfolio: what someone picking with no plan would buy
+// Shuffles a copy of the list, then buys every stock that still fits in the budget
+// Doesn't look at change_percent at all, that's the point, it's the baseline to beat
+vector<Stock> randomPortfolio(vector<Stock> stocks, float budget) {
+
+    mt19937 rng(random_device{}());
+    shuffle(stocks.begin(), stocks.end(), rng);
+
+    vector<Stock> picked;
+    float spent = 0;
+
+    for (const Stock& stock : stocks) {
+        if (spent + stock.purchase_price <= budget) {
+            picked.push_back(stock);
+            spent += stock.purchase_price;
+        }
+    }
+
+    return picked;
+}
+
 // Prints the stocks picked, total cost and total expected profit
 // Used by both algorithms, so they print the same way
 void displayPortfolio(const vector<Stock>& picked) {
@@ -370,62 +426,54 @@ void askForGraph(const vector<Stock>& picked) {
 
     int choice = 0;
     cout << endl;
-    cout << "Simulation graph? (1 = random run, 2 = EV, 0 = no): ";
+    cout << "Simulation graph? (1 = random run, 2 = EV, 3 = Monte Carlo, 0 = no): ";
     cin  >> choice;
 
-    if (choice != 1 && choice != 2) return;
+    if (choice < 1 || choice > 3) return;
 
     cout << "How many days would you like to simulate: ";
     int days = 0;
     cin  >> days;
 
+    if (choice == 3) { // whole portfolio, many runs
+        cout << "How many runs (50 or 100 works well): ";
+        int runs = 0;
+        cin  >> runs;
+
+        plotPortfolioMonteCarlo(picked, days, runs);
+        return;
+    }
+
     plotPortfolio(picked, days, choice == 2);
 }
 
-// Runs greedy and knapsack on the same budget, times them and shows what greedy missed
-void compare(const vector<Stock>& stocks, float budget) {
-
-    vector<Stock> greedyPicks, knapsackPicks;
-
-    // Greedy is too fast to time once, so run it 1000 times and take the average
-    auto start = chrono::steady_clock::now();
-    for (int i = 0; i < 1000; i++)
-        greedyPicks = greedy(stocks, budget);
-    auto end = chrono::steady_clock::now();
-    double greedyTime = chrono::duration<double, milli>(end - start).count() / 1000;
-
-    start = chrono::steady_clock::now();
-    knapsackPicks = knapsack(stocks, budget);
-    end = chrono::steady_clock::now();
-    double knapsackTime = chrono::duration<double, milli>(end - start).count();
-
-    // Add up the cost and expected profit of each portfolio
-    float greedyCost = 0, greedyProfit = 0, knapsackCost = 0, knapsackProfit = 0;
-
-    for (const Stock& stock : greedyPicks) {
-        greedyCost   += stock.purchase_price;
-        greedyProfit += stock.purchase_price * stock.change_percent / 100;
+// Adds up the cost and expected profit (EGP a day) of a portfolio
+void portfolioTotals(const vector<Stock>& picked, float& cost, float& profit) {
+    cost = 0, profit = 0;
+    for (const Stock& stock : picked) {
+        cost   += stock.purchase_price;
+        profit += stock.purchase_price * stock.change_percent / 100;
     }
+}
 
-    for (const Stock& stock : knapsackPicks) {
-        knapsackCost   += stock.purchase_price;
-        knapsackProfit += stock.purchase_price * stock.change_percent / 100;
-    }
+// Compares the portfolios main() already filled: table first, then a graph with greedy and knapsack side by side
+void compare(const vector<Stock>& greedyPicks, const vector<Stock>& knapsackPicks,
+             const vector<Stock>& randomPicks, double greedyTime, double knapsackTime) {
 
-    cout << endl << "=== Greedy Portfolio ===" << endl;
-    displayPortfolio(greedyPicks);
-    cout << endl << "=== Knapsack Portfolio ===" << endl;
-    displayPortfolio(knapsackPicks);
+    float greedyCost, greedyProfit, knapsackCost, knapsackProfit, randomCost, randomProfit;
+    portfolioTotals(greedyPicks,   greedyCost,   greedyProfit);
+    portfolioTotals(knapsackPicks, knapsackCost, knapsackProfit);
+    portfolioTotals(randomPicks,   randomCost,   randomProfit);
 
     cout << endl << "=== Comparison ===" << endl;
-    cout << left  << setw(20) << "" << right << setw(12) << "Greedy" << setw(12) << "Knapsack" << endl;
+    cout << left  << setw(20) << "" << right << setw(12) << "Greedy" << setw(12) << "Knapsack" << setw(12) << "Random" << endl;
     cout << left  << setw(20) << "Stocks picked"
-         << right << setw(12) << greedyPicks.size() << setw(12) << knapsackPicks.size() << endl;
+         << right << setw(12) << greedyPicks.size() << setw(12) << knapsackPicks.size() << setw(12) << randomPicks.size() << endl;
     cout << fixed << setprecision(3);
     cout << left  << setw(20) << "Cost (EGP)"
-         << right << setw(12) << greedyCost   << setw(12) << knapsackCost   << endl;
+         << right << setw(12) << greedyCost   << setw(12) << knapsackCost   << setw(12) << randomCost   << endl;
     cout << left  << setw(20) << "Profit (EGP/day)"
-         << right << setw(12) << greedyProfit << setw(12) << knapsackProfit << endl;
+         << right << setw(12) << greedyProfit << setw(12) << knapsackProfit << setw(12) << randomProfit << endl;
     cout << left  << setw(20) << "Time (ms)"
          << right << setw(12) << greedyTime   << setw(12) << knapsackTime   << endl << endl;
 
@@ -434,6 +482,27 @@ void compare(const vector<Stock>& stocks, float budget) {
              << (knapsackProfit - greedyProfit) / knapsackProfit * 100 << "%)" << endl;
 
     cout << defaultfloat << setprecision(6); // back to normal printing
+
+    int choice = 0;
+    cout << endl << "Graph? (1 = random run, 2 = EV, 3 = Monte Carlo, 0 = no): ";
+    cin  >> choice;
+
+    if (choice < 1 || choice > 3) return;
+
+    cout << "How many days would you like to simulate: ";
+    int days = 0;
+    cin  >> days;
+    if (days < 1) return;
+
+    int runs = 1;
+    if (choice == 2) runs = 0;      // EV only, no random runs
+    if (choice == 3) {
+        cout << "How many runs (50 or 100 works well): ";
+        cin  >> runs;
+        if (runs < 2) return;
+    }
+
+    plotCompare(greedyPicks, knapsackPicks, randomPicks, days, runs, choice != 1);
 }
 
 // Renders execution time against number of stocks, one line per algorithm
@@ -491,6 +560,35 @@ int main() {
     vector<Stock> stocks;
     loadStocks("stocks.txt", stocks);
 
+    // Budget is asked once, then both algorithms run straight away and fill their portfolios
+    // Every option below uses these portfolios, so nothing has to be run twice
+    float budget = 0;
+    while (budget <= 0) {
+        cout << "Enter budget (EGP): ";
+        if (!(cin >> budget)) return 0; // typed letters or closed the input
+    }
+
+    // Greedy is too fast to time once, so run it 1000 times and take the average
+    vector<Stock> greedyPicks;
+    auto start = chrono::steady_clock::now();
+    for (int i = 0; i < 1000; i++)
+        greedyPicks = greedy(stocks, budget);
+    auto end = chrono::steady_clock::now();
+    double greedyTime = chrono::duration<double, milli>(end - start).count() / 1000;
+
+    start = chrono::steady_clock::now();
+    vector<Stock> knapsackPicks = knapsack(stocks, budget);
+    end = chrono::steady_clock::now();
+    double knapsackTime = chrono::duration<double, milli>(end - start).count();
+
+    // Random picks are the baseline: what you get with no algorithm at all
+    vector<Stock> randomPicks = randomPortfolio(stocks, budget);
+
+    cout << fixed << setprecision(3);
+    cout << "Greedy took   " << greedyTime   << " ms, picked " << greedyPicks.size()   << " stocks" << endl;
+    cout << "Knapsack took " << knapsackTime << " ms, picked " << knapsackPicks.size() << " stocks" << endl << endl;
+    cout << defaultfloat << setprecision(6); // back to normal printing
+
     int userchoice = 0;
 
     int terminate = 0;
@@ -501,22 +599,17 @@ int main() {
         cout << "| Case | Action                           |" << endl;
         cout << "+------+----------------------------------+" << endl;
         cout << "|  1   | View all assets                  |" << endl;
-        cout << "|  2   | Add a stock                      |" << endl;
-        cout << "|  3   | Run greedy                       |" << endl;
-        cout << "|  4   | Run knapsack                     |" << endl;
+        cout << "|  2   | View greedy portfolio            |" << endl;
+        cout << "|  3   | View knapsack portfolio          |" << endl;
+        cout << "|  4   | View random portfolio            |" << endl;
         cout << "|  5   | Compare greedy and knapsack      |" << endl;
-        cout << "|  6   | Plot single asset projection     |" << endl;
-        cout << "|  7   | Plot full portfolio projection   |" << endl;
-        cout << "|  8   | Save all assets                  |" << endl;
-        cout << "|  9   | Plot expected value (EV)         |" << endl;
-        cout << "| 10   | Plot Monte Carlo runs            |" << endl;
-        cout << "| 11   | Plot time against stocks         |" << endl;
+        cout << "|  6   | Plot time against stocks         |" << endl;
         cout << "+------+----------------------------------+" << endl;
         cout << "|  0   | Logout / Exit                    |" << endl;
         cout << "+------+----------------------------------+" << endl << endl;
 
         cout << "Choose your Action: ";
-        cin  >> userchoice;
+        if (!(cin >> userchoice)) break; // input closed
 
         switch (userchoice) {
 
@@ -530,126 +623,33 @@ int main() {
                 break;
             }
 
-            case 2: {
-                string name, code;
-                float  pp, lo, hi, ch;
-
-                cout << "Enter stock name     : "; cin >> name;
-                cout << "Enter market code    : "; cin >> code;
-                cout << "Enter purchase price : "; cin >> pp;
-                cout << "Enter lower limit %  : "; cin >> lo;
-                cout << "Enter upper limit %  : "; cin >> hi;
-                cout << "Enter change %       : "; cin >> ch;
-
-                stocks.push_back({name, pp, code, lo, hi, ch});
+            case 2: { // Greedy portfolio, filled at the start
+                cout << endl << "=== Greedy Portfolio ===" << endl;
+                displayPortfolio(greedyPicks);
+                askForGraph(greedyPicks);
                 break;
             }
 
-            case 3: { // Run greedy on its own
-                cout << "Enter budget (EGP): ";
-                float budget = 0;
-                cin  >> budget;
-
-                vector<Stock> picked = greedy(stocks, budget);
-                displayPortfolio(picked);
-                askForGraph(picked);
+            case 3: { // Knapsack portfolio, filled at the start
+                cout << endl << "=== Knapsack Portfolio ===" << endl;
+                displayPortfolio(knapsackPicks);
+                askForGraph(knapsackPicks);
                 break;
             }
 
-            case 4: { // Run knapsack on its own
-                cout << "Enter budget (EGP): ";
-                float budget = 0;
-                cin  >> budget;
-
-                vector<Stock> picked = knapsack(stocks, budget);
-                displayPortfolio(picked);
-                askForGraph(picked);
+            case 4: { // Random portfolio, the baseline
+                cout << endl << "=== Random Portfolio ===" << endl;
+                displayPortfolio(randomPicks);
+                askForGraph(randomPicks);
                 break;
             }
 
-            case 5: { // Run both on the same budget
-                cout << "Enter budget (EGP): ";
-                float budget = 0;
-                cin  >> budget;
-
-                compare(stocks, budget);
+            case 5: { // Greedy vs knapsack, with random as the baseline
+                compare(greedyPicks, knapsackPicks, randomPicks, greedyTime, knapsackTime);
                 break;
             }
 
-            case 6: { // Trigger external sciplot library for single asset
-                cout << "Enter ticker: ";
-                string ticker;
-                cin  >> ticker;
-                const Stock* choosen = findAsset(stocks, ticker);
-
-                if (choosen == nullptr) break;
-
-                cout << "How many days would you like to simulate: ";
-                int days = 0;
-                cin  >> days;
-
-                plotProjection(*choosen, days);
-                break;
-            }
-
-            case 7: { // Trigger external sciplot library for whole portfolio
-                cout << "How many days would you like to simulate: ";
-                int days = 0;
-                cin  >> days;
-
-                // Only the first 10, because 200 lines on one graph is unreadable
-                // Options 3 and 4 plot the picked stocks
-                vector<Stock> first10(stocks.begin(), stocks.begin() + min<size_t>(10, stocks.size()));
-                plotPortfolio(first10, days, false);
-                break;
-            }
-
-            case 8: {
-                saveAllAssets(stocks); // Trigger global file I/O save
-                break;
-            }
-
-            case 9: { // Expected value line, no randomness
-                cout << "Enter ticker: ";
-                string ticker;
-                cin  >> ticker;
-                const Stock* choosen = findAsset(stocks, ticker);
-
-                if (choosen == nullptr) break;
-
-                cout << "How many days would you like to simulate: ";
-                int days = 0;
-                cin  >> days;
-
-                plotExpected(*choosen, days);
-                break;
-            }
-
-            case 10: { // Many random runs on one graph
-                cout << "Enter ticker: ";
-                string ticker;
-                cin  >> ticker;
-                const Stock* choosen = findAsset(stocks, ticker);
-
-                if (choosen == nullptr) break;
-
-                cout << "How many days would you like to simulate: ";
-                int days = 0;
-                cin  >> days;
-
-                cout << "How many runs (50 or 100 works well): ";
-                int runs = 0;
-                cin  >> runs;
-
-                plotMonteCarlo(*choosen, days, runs);
-                break;
-            }
-
-            case 11: { // Time against number of stocks
-                cout << "Enter budget (EGP): ";
-                float budget = 0;
-                cin  >> budget;
-
+            case 6: { // Time against number of stocks, same budget as the start
                 plotTiming(stocks, budget);
                 break;
             }

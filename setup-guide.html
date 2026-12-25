@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>installation guide — gnuplot + sciplot</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;700;800&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0e0e0e;
+    --surface: #161616;
+    --border: #2a2a2a;
+    --accent: #c8f135;
+    --text: #e8e8e8;
+    --muted: #666;
+    --note-bg: #1a1a00;
+    --code-bg: #1c1c1c;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Syne', sans-serif;
+    font-size: 15px;
+    line-height: 1.7;
+  }
+  .page {
+    max-width: 780px;
+    margin: 0 auto;
+    padding: 60px 32px 100px;
+  }
+  header {
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 32px;
+    margin-bottom: 56px;
+  }
+  .tag {
+    display: inline-block;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--accent);
+    border: 1px solid var(--accent);
+    padding: 3px 10px;
+    border-radius: 2px;
+    letter-spacing: 0.08em;
+    margin-bottom: 20px;
+    text-transform: uppercase;
+  }
+  h1 {
+    font-size: clamp(32px, 6vw, 52px);
+    font-weight: 800;
+    line-height: 1.05;
+    letter-spacing: -0.03em;
+    color: #fff;
+  }
+  h1 span { color: var(--accent); }
+  .subtitle {
+    margin-top: 10px;
+    color: var(--muted);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+  }
+  .step {
+    display: grid;
+    grid-template-columns: 48px 1fr;
+    gap: 0 24px;
+    margin-bottom: 56px;
+    opacity: 0;
+    transform: translateY(20px);
+    animation: fadein 0.4s forwards;
+  }
+  .step:nth-child(1) { animation-delay: 0.05s; }
+  .step:nth-child(2) { animation-delay: 0.1s; }
+  .step:nth-child(3) { animation-delay: 0.15s; }
+  .step:nth-child(4) { animation-delay: 0.2s; }
+  .step:nth-child(5) { animation-delay: 0.25s; }
+  .step:nth-child(6) { animation-delay: 0.3s; }
+  .step:nth-child(7) { animation-delay: 0.35s; }
+  @keyframes fadein { to { opacity: 1; transform: translateY(0); } }
+  .step-left {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+  }
+  .step-num {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--accent);
+    padding-top: 4px;
+    letter-spacing: 0.05em;
+  }
+  .step-line {
+    width: 1px;
+    background: var(--border);
+    flex: 1;
+    min-height: 20px;
+  }
+  .step-content h2 {
+    font-size: 18px;
+    font-weight: 700;
+    color: #fff;
+    margin-bottom: 12px;
+    letter-spacing: -0.01em;
+  }
+  .step-content p {
+    color: #bbb;
+    margin-bottom: 10px;
+    font-size: 14.5px;
+  }
+  .step-content p b { color: var(--text); font-weight: 700; }
+  .note {
+    background: var(--note-bg);
+    border-left: 3px solid var(--accent);
+    padding: 10px 14px;
+    border-radius: 0 4px 4px 0;
+    font-size: 13px;
+    color: #aaa;
+    font-family: 'JetBrains Mono', monospace;
+    margin: 12px 0;
+  }
+  .note::before { content: '⚠  '; color: var(--accent); }
+  code {
+    font-family: 'JetBrains Mono', monospace;
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    padding: 12px 16px;
+    display: block;
+    font-size: 13px;
+    color: var(--accent);
+    border-radius: 4px;
+    margin: 12px 0;
+    letter-spacing: 0.02em;
+  }
+  .screenshot {
+    margin: 16px 0;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+    transition: border-color 0.2s;
+  }
+  .screenshot:hover { border-color: #444; }
+  .screenshot a {
+    display: block;
+    text-decoration: none;
+  }
+  .screenshot img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  .screenshot-caption {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px;
+    background: var(--code-bg);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 0.06em;
+    border-top: 1px solid var(--border);
+  }
+  .screenshot-caption::before {
+    content: '◉';
+    color: var(--accent);
+    opacity: 0.6;
+    font-size: 10px;
+  }
+  .screenshot a:hover img {
+    opacity: 0.9;
+  }
+  .fix-section {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+    margin-top: 8px;
+  }
+  .fix-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13.5px;
+    font-family: 'JetBrains Mono', monospace;
+  }
+  .fix-table th {
+    background: var(--accent);
+    color: #000;
+    padding: 10px 14px;
+    text-align: left;
+    font-weight: 700;
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  .fix-table td {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    color: #bbb;
+  }
+  .fix-table tr:last-child td { border-bottom: none; }
+  .fix-table tr:hover td { background: #1e1e1e; }
+  .fix-table td:first-child { color: var(--text); }
+  .section-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--muted);
+    margin-bottom: 16px;
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <div class="tag">setup guide</div>
+    <h1>gnuplot<span> + </span>sciplot</h1>
+    <p class="subtitle">windows · gp604-win64-clang · code::blocks</p>
+  </header>
+
+  <div class="step">
+    <div class="step-left"><div class="step-num">01</div><div class="step-line"></div></div>
+    <div class="step-content">
+      <h2>install gnuplot</h2>
+      <p>run <b>gp604-win64-clang.exe</b> and keep everything as default, especially the install location, until you reach the additional tasks page</p>
+      <p>select <b>windows</b> as the default terminal, then scroll down and check <b>add application directory to your PATH environment variable</b></p>
+      <div class="screenshot">
+        <a href="https://photos.app.goo.gl/UopUh6aeYexysPgv7" target="_blank">
+          <img
+            src="https://lh3.googleusercontent.com/pw/AP1GczOeX5HKL-Hl-PbnzOPdTdPtftYuGALyCa4tusmJJ5wexgTzceXzzPwHVXYUe3kf3uAUCglNQYimaGgG0WDDwZYUbanlyshZFZqHlidQNC_AmcbebQ4=w1200"
+            alt="gnuplot installer — terminal selection screen"
+            loading="lazy"
+          >
+          <div class="screenshot-caption">installer terminal selection — click to open in google photos</div>
+        </a>
+      </div>
+      <div class="screenshot">
+        <a href="https://photos.app.goo.gl/DZF7TYPHkMrriDBT8" target="_blank">
+          <img
+            src="https://lh3.googleusercontent.com/pw/AP1GczPuMLqGmz7LjV_J5IOrfD_CfL45IQWlaB8vHwxmljIqvXidBl1bS6mZULVqcFYWUg9jH_dWrc5g3haac18b4ywlKHs1yppIy-FZLnz7p17P--BcSjI=w1200"
+            alt="gnuplot installer — add to PATH environment variable option"
+            loading="lazy"
+          >
+          <div class="screenshot-caption">installer path env option — click to open in google photos</div>
+        </a>
+      </div>
+      <div class="note">this usually won't work on its own — thats fine, continue anyway</div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step-left"><div class="step-num">02</div><div class="step-line"></div></div>
+    <div class="step-content">
+      <h2>configure code::blocks compiler</h2>
+      <p>open code::blocks and go to <b>settings → compiler</b></p>
+      <p>make sure you are using <b>c++17 standard or higher</b> — sciplot uses it heavily</p>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step-left"><div class="step-num">03</div><div class="step-line"></div></div>
+    <div class="step-content">
+      <h2>add sciplot to search directories</h2>
+      <p>still in <b>settings → compiler</b>, go to the <b>search directories</b> tab</p>
+      <p>paste in the path to the folder containing the project files — this lets code::blocks search through the sciplot library</p>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step-left"><div class="step-num">04</div><div class="step-line"></div></div>
+    <div class="step-content">
+      <h2>first build attempt</h2>
+      <p>restart code::blocks and attempt to <b>build and run</b></p>
+      <div class="note">this will probably fail — gnuplot likely didn't edit your environment variables correctly. that's expected, move to step 5</div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step-left"><div class="step-num">05</div><div class="step-line"></div></div>
+    <div class="step-content">
+      <h2>manually fix the PATH variable</h2>
+      <p>press <b>win + s</b> and search <b>"edit the system environment variables"</b></p>
+      <p>open <b>environment variables</b>, find <b>Path</b> under user variables (top section), and double click it</p>
+      <p>find the first empty slot and paste in:</p>
+      <code>C:\Program Files\gnuplot\bin</code>
+      <p>if u chose a different install location in step 1, use that path instead</p>
+      <div class="screenshot">
+        <a href="https://photos.app.goo.gl/uYEwq6J5R9jjFfGP7" target="_blank">
+          <img
+            src="https://lh3.googleusercontent.com/pw/AP1GczM3QO8i4nZEOAo4vWc9VcZvHpFNKp_JUPGYhFssihB864ACdPxsOLV9EhNI5ggpm_ZNWJMxLXgndNGpHZwgS6ObdG86sKhMOueZOz551RgbfU3bm84=w1200"
+            alt="Windows environment variables editor window"
+            loading="lazy"
+          >
+          <div class="screenshot-caption">environment variables window — click to open in google photos</div>
+        </a>
+      </div>
+      <p>click <b>ok</b> on everything to save</p>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step-left"><div class="step-num">06</div></div>
+    <div class="step-content">
+      <h2>final build</h2>
+      <p>restart code::blocks, build and run — it should work perfectly now</p>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step-left"><div class="step-num">--</div></div>
+    <div class="step-content">
+      <p class="section-label">quick fixes</p>
+      <div class="fix-section">
+        <table class="fix-table">
+          <thead><tr><th>problem</th><th>fix</th></tr></thead>
+          <tbody>
+            <tr><td>gnuplot not found at runtime</td><td>PATH not set correctly — redo step 05</td></tr>
+            <tr><td>sciplot headers not found</td><td>wrong search directory — redo step 03</td></tr>
+            <tr><td>sciplot compile errors</td><td>c++ standard below 17 — redo step 02</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>

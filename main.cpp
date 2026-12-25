@@ -3,6 +3,7 @@
 #include <algorithm> // shuffle, for the random portfolio
 #include <random>   // random number generator
 #include <chrono>   // timing the algorithms
+#include <cmath>    // llround, for counting money in whole numbers
 #include <iomanip>  //  lining up the table columns
 #include <fstream>  //  reading and writing to .txt files
 #include "sciplot/sciplot.hpp" // External library used for rendering 2D graphs
@@ -18,47 +19,6 @@ struct Stock {
     float  upper_limit;
     float  change_percent;
 };
-
-void displayAllAssets(const vector<Stock>& stocks) {
-    if (stocks.empty()) {
-        cout << "No assets in the system." << endl;
-        return;
-    }
-
-    // Shows 10 stocks at a time, the user picks which page to open
-    const int perPage = 10;
-    int pages = (stocks.size() + perPage - 1) / perPage;
-    int page  = 1;
-
-    while (page != 0) {
-
-        cout << endl;
-        cout << "=== All Assets in System (page " << page << " of " << pages << ") ===" << endl;
-        cout << left  << setw(6)  << "#"     << setw(8)  << "Ticker"
-             << right << setw(10) << "Price" << setw(11) << "Change %" << endl;
-
-        size_t start = (page - 1) * perPage;
-        for (size_t i = start; i < stocks.size() && i < start + perPage; i++) {
-            cout << left  << setw(6)  << i + 1 << setw(8) << stocks[i].market_code
-                 << right << fixed << setprecision(3)
-                 << setw(10) << stocks[i].purchase_price
-                 << setw(11) << stocks[i].change_percent << endl;
-        }
-        cout << defaultfloat << setprecision(6); // back to normal printing
-
-        int choice = 0;
-        cout << endl << "Open page (1-" << pages << ", 0 to go back): ";
-        if (!(cin >> choice)) { // typed letters instead of a number
-            if (cin.eof()) return;
-            cin.clear();
-            cin.ignore(10000, '\n');
-            choice = -1;
-        }
-
-        if (choice >= 0 && choice <= pages) page = choice;
-        else cout << "No such page" << endl;
-    }
-}
 
 // ===============================================================
 //  UTILITIES
@@ -110,45 +70,44 @@ void expectedreturn(const Stock& stock, int days, float returns[]) {
 //  PLOT (Uses sciplot library)
 // ===============================================================
 
-// Renders one line per stock on the same graph, either random runs or expected values (EV)
+// Renders the whole portfolio as one line: the total value of every picked stock added up each day
+// Either one random run or the expected value (EV)
 void plotPortfolio(const vector<Stock>& stocks, int days, bool ev) {
 
     Plot2D plot;
     plot.xlabel("Day");
-    plot.ylabel("Value (EGP)");
+    plot.ylabel("Portfolio value (EGP)");
     plot.xrange(0.0, (double)days);
     plot.grid().lineColor("gray").lineWidth(1).show();
-    plot.legend().atOutsideRightTop(); // Move the legend out of the way of the data lines
+    plot.legend().atOutsideRightTop(); // Move the legend out of the way of the data line
 
-    Vec    x      = linspace(0, days, days);
-    string colors[] = { "red", "green", "blue", "orange", "purple", "cyan" }; // Array of colors to cycle through
+    Vec    x       = linspace(0, days, days);
+    Vec    total(days + 1);
+    float* returns = new float[days + 1];
 
-    // Loop through every asset in the portfolio, run its simulation, and draw a curve for it
-    for (size_t i = 0; i < stocks.size(); i++) {
-
-        float* returns = new float[days + 1];
+    // Simulate every stock, then add them all up into one line
+    total = 0.0;
+    for (const Stock& stock : stocks) {
         if (ev)
-            expectedreturn(stocks[i], days + 1, returns);  // no randomness
+            expectedreturn(stock, days + 1, returns);  // no randomness
         else
-            simulatedreturn(stocks[i], days + 1, returns); // one random run
+            simulatedreturn(stock, days + 1, returns); // one random run
 
-        Vec y(days + 1);
         for (int j = 0; j <= days; j++)
-            y[j] = returns[j];
-
-        // Draw the curve and pick a color based on its index
-        plot.drawCurve(x, y)
-            .label(stocks[i].market_code)
-            .lineColor(colors[i % 6])
-            .lineWidth(2);
-
-        delete[] returns;
+            total[j] += returns[j];
     }
+
+    plot.drawCurve(x, total)
+        .label(ev ? "Portfolio EV" : "Portfolio, one random run")
+        .lineColor(ev ? "red" : "blue")
+        .lineWidth(3);
+
+    delete[] returns;
 
     Figure fig    = {{plot}};
     Canvas canvas = {{fig}};
     canvas.title("Portfolio Overview");
-    canvas.size(1400, 650);
+    canvas.size(1000, 500);
     canvas.show();
 }
 
@@ -323,31 +282,57 @@ void plotCompare(const vector<Stock>& greedyPicks, const vector<Stock>& knapsack
 //  and keeps the two portfolios, so every menu option reuses them
 // ===============================================================
 
-// TODO 1: sortByChange(stocks)
+// sortByChange(stocks)
 // Sorts the stocks by change_percent, highest first. Greedy needs this order.
-// Write the sort ourselves (merge sort, O(n log n)), not the library sort().
+// Uses merge sort (O(n log n)), not the library sort().
 // Takes a copy of the list, so the order in the main list doesn't change.
 vector<Stock> sortByChange(vector<Stock> stocks) {
 
-    // your code here
+    const size_t n = stocks.size();
+    vector<Stock> temp(n);
+    for (size_t width = 1; width < n; width *= 2) {
+        for (size_t left = 0; left < n; left += 2 * width) {
+            const size_t mid = min(left + width, n);
+            const size_t right = min(left + 2 * width, n);
+            size_t i = left, j = mid, k = left;
+            while (i < mid && j < right) {
+                if (stocks[i].change_percent >= stocks[j].change_percent) temp[k++] = stocks[i++];
+                else temp[k++] = stocks[j++];
+            }
+            while (i < mid) temp[k++] = stocks[i++];
+            while (j < right) temp[k++] = stocks[j++];
+        }
+        stocks.swap(temp);
+    }
 
     return stocks;
 }
 
-// TODO 2: greedy(stocks, budget)
+// greedy(stocks, budget)
 // Goes down the sorted list and buys every stock that still fits in the budget.
 // Skips any stock with change_percent of 0 or less.
 // Fast, but can miss the best mix. O(n log n) because of the sort.
+// Counts money in whole units of 0.001 EGP, because subtracting floats drifts and can
+// wrongly reject a stock that fits exactly. Not piasters: some prices have 3 decimals (0.324).
 vector<Stock> greedy(const vector<Stock>& stocks, float budget) {
 
     vector<Stock> picked;
 
-    // your code here
+    vector<Stock> sorted = sortByChange(stocks);
+    long long remaining = llround(budget * 1000.0);
+    for (const Stock& stock : sorted) {
+        if (stock.change_percent <= 0) break;
+        long long cost = llround(stock.purchase_price * 1000.0);
+        if (cost <= remaining) {
+            picked.push_back(stock);
+            remaining -= cost;
+        }
+    }
 
     return picked;
 }
 
-// TODO 3: knapsack(stocks, budget)
+// knapsack(stocks, budget)
 // Finds the best possible mix for the budget using a DP table. O(n * W)
 // dp[i][w] = best profit using the first i stocks with w piasters to spend
 // For each stock: skip it, or take it if it fits, and keep the bigger profit.
@@ -363,7 +348,39 @@ vector<Stock> knapsack(const vector<Stock>& stocks, float budget) {
 
     vector<Stock> picked;
 
-    // your code here
+    int n = stocks.size();
+    int W = round(budget * 100); // convert budget to piasters (whole numbers)
+
+    if (n == 0 || W <= 0) return picked;
+
+    // 1. Create the DP table: dp[i][w] = max profit using first i stocks with w piasters
+    vector<vector<double>> dp(n + 1, vector<double>(W + 1, 0.0));
+
+    // 2. Fill the table
+    for (int i = 1; i <= n; i++) {
+        int    cost   = round(stocks[i - 1].purchase_price * 100);
+        double profit = stocks[i - 1].purchase_price * stocks[i - 1].change_percent / 100.0;
+
+        for (int w = 0; w <= W; w++) {
+            dp[i][w] = dp[i - 1][w]; // Option 1: skip this stock
+
+            // Option 2: take this stock (only if profitable and it fits in budget w)
+            if (stocks[i - 1].change_percent > 0 && cost > 0 && cost <= w) {
+                double take = dp[i - 1][w - cost] + profit;
+                if (take > dp[i][w])
+                    dp[i][w] = take;
+            }
+        }
+    }
+
+    // 3. Backtrack to find which stocks were picked
+    int w = W;
+    for (int i = n; i >= 1; i--) {
+        if (dp[i][w] != dp[i - 1][w]) { // value changed -> we took stock i
+            picked.push_back(stocks[i - 1]);
+            w -= (int)round(stocks[i - 1].purchase_price * 100);
+        }
+    }
 
     return picked;
 }
@@ -520,12 +537,10 @@ void plotTiming(const vector<Stock>& stocks, float budget) {
         vector<Stock> part(stocks.begin(), stocks.begin() + n);
         x[i] = n;
 
-        // Greedy is too fast to time once, so run it 1000 times and take the average
         auto start = chrono::steady_clock::now();
-        for (int j = 0; j < 1000; j++)
-            greedy(part, budget);
+        greedy(part, budget);
         auto end = chrono::steady_clock::now();
-        greedyTime[i] = chrono::duration<double, milli>(end - start).count() / 1000;
+        greedyTime[i] = chrono::duration<double, milli>(end - start).count();
 
         start = chrono::steady_clock::now();
         knapsack(part, budget);
@@ -568,13 +583,18 @@ int main() {
         if (!(cin >> budget)) return 0; // typed letters or closed the input
     }
 
-    // Greedy is too fast to time once, so run it 1000 times and take the average
-    vector<Stock> greedyPicks;
+    // Prices in stocks.txt are whole piasters, so the budget is too: round it down to the piaster
+    // (1021.059 becomes 1021.05), so neither algorithm can spend a fraction of a piaster too much
+    budget = (llround(budget * 1000.0) / 10) / 100.0f;
+    if (budget <= 0) {
+        cout << "Budget is under one piaster, nothing can be bought." << endl;
+        return 0;
+    }
+
     auto start = chrono::steady_clock::now();
-    for (int i = 0; i < 1000; i++)
-        greedyPicks = greedy(stocks, budget);
+    vector<Stock> greedyPicks = greedy(stocks, budget);
     auto end = chrono::steady_clock::now();
-    double greedyTime = chrono::duration<double, milli>(end - start).count() / 1000;
+    double greedyTime = chrono::duration<double, milli>(end - start).count();
 
     start = chrono::steady_clock::now();
     vector<Stock> knapsackPicks = knapsack(stocks, budget);
@@ -598,7 +618,7 @@ int main() {
         cout << "+------+----------------------------------+" << endl;
         cout << "| Case | Action                           |" << endl;
         cout << "+------+----------------------------------+" << endl;
-        cout << "|  1   | View all assets                  |" << endl;
+        cout << "|  1   | All stocks: see stocks.txt       |" << endl;
         cout << "|  2   | View greedy portfolio            |" << endl;
         cout << "|  3   | View knapsack portfolio          |" << endl;
         cout << "|  4   | View random portfolio            |" << endl;
@@ -618,8 +638,9 @@ int main() {
                 break;
             }
 
-            case 1: {
-                displayAllAssets(stocks);
+            case 1: { // The full list is in the files, not printed here
+                cout << "All " << stocks.size() << " stocks are in stocks.txt (price, ticker and daily change)." << endl;
+                cout << "Two years of daily prices are in data/egx-daily-changes.xlsx." << endl;
                 break;
             }
 
